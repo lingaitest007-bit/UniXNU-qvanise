@@ -85,7 +85,7 @@ Tested on **`iPadOS 27.2.1 (24B156)`** with **`metal2adreno` `27042b6`** (Descri
 This repository contains **zero proprietary vendor or Apple binary blobs**. Before building, extract the vendor firmware files from your own device's stock Android firmware (`proprietary-files.txt`) into e.g. `.cache/vendor-fw/` and run:
 
 ```sh
-python3 scripts/stage_vendor_firmware.py --firmware-dir .cache/vendor-fw --out-dir kernel
+python3 scripts/stage_vendor_firmware.py --firmware-dir .cache/vendor-fw
 ```
 
 This verifies every SHA-256 digest against `proprietary-files.txt` and deterministically generates `kernel/gmu/firmware/FirmwareBytes.inc`, `kernel/gmu/firmware/Nt01ZapImage.h`, and local `.cache/firmware/` staging inputs.
