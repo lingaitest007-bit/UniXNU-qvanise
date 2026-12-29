@@ -2,19 +2,22 @@
 """Fetch and decrypt OS and Cryptex1,SystemOS DMGs from the 22G100 IPSW using HTTP Range requests."""
 import hashlib
 import json
+import os
+import shutil
 import subprocess
 import sys
 import time
 import zipfile
 from pathlib import Path
 
-sys.path.insert(0, "../nt01-unixnu/UniXNU/scripts")
+_CORE_SCRIPTS = Path(os.environ.get("VELO_CORE_ROOT", "../nt01-unixnu/UniXNU")) / "scripts"
+sys.path.insert(0, str(_CORE_SCRIPTS))
 from unixnu.ipsw import RangeFile
 
 URL = "https://updates.cdn-apple.com/2025SummerFCS/fullrestores/093-20862/BF8D92CD-F191-40D3-B49E-7D875A47CE30/iPad_Pro_M4_18.6.2_22G100_Restore.ipsw"
-OUT = Path("./ipsw/22G100")
+OUT = Path(os.environ.get("NT01_IPSW_OUT", "./ipsw/22G100"))
 MANIFEST = json.loads((OUT / "manifest_summary.json").read_text())["dmg_metadata"]
-IPSW_BIN = "/home/developer/.local/bin/ipsw"
+IPSW_BIN = os.environ.get("IPSW_BIN") or shutil.which("ipsw") or "ipsw"
 CHUNK = 8 << 20
 
 

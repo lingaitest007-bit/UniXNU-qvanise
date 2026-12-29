@@ -8,9 +8,15 @@ import subprocess
 import tempfile
 from pathlib import Path
 
-XNU_DIR = Path("./src/xnu-11417.140.69")
-UNIXNU_DIR = Path("../nt01-unixnu/UniXNU")
-NT01_PATCH_DIR = Path("../nt01-kit/src/kernel/patches/xnu-12377")
+_REPO_ROOT = Path(__file__).resolve().parents[3]
+_DEFAULT_PATCHES = (
+    _REPO_ROOT / "src/kernel/patches/xnu-12377"
+    if (_REPO_ROOT / "src/kernel/patches/xnu-12377").is_dir()
+    else _REPO_ROOT / "patches"
+)
+XNU_DIR = Path(os.environ.get("NT01_XNU_DIR", "./src/xnu-11417.140.69"))
+UNIXNU_DIR = Path(os.environ.get("VELO_CORE_ROOT", "../nt01-unixnu/UniXNU"))
+NT01_PATCH_DIR = Path(os.environ.get("NT01_PATCH_DIR", str(_DEFAULT_PATCHES)))
 SM8550_PATCH_DIR = UNIXNU_DIR / "out/feeds/UniXNU-sm8550-common-d37b04b3/patches/xnu-12377"
 REPORT_PATH = Path("./reports/patch-audit.json")
 

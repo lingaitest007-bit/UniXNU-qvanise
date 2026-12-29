@@ -57,8 +57,8 @@ def main() -> None:
         ap.error("either --os-image or --patched-cam is required")
 
     worktree = args.worktree.resolve()
-    cam_dir = worktree / "src/userspace/camera"
-    pkg_dir = worktree / "src/kernel/package"
+    cam_dir = (worktree / "src/userspace/camera") if (worktree / "src/userspace/camera").is_dir() else (worktree / "userspace/camera")
+    pkg_dir = (worktree / "src/kernel/package") if (worktree / "src/kernel/package").is_dir() else (worktree / "kernel/package")
     scripts = args.core.resolve() / "scripts"
     out = args.out.resolve()
     out.mkdir(parents=True, exist_ok=True)

@@ -2,13 +2,20 @@
 """Generate 22G100 hardware build inputs: root-policies.bin, RootAnchor.c, and BootLogDefaults.c."""
 import hashlib
 import json
+import os
 from pathlib import Path
 import re
 import struct
 
+_REPO_ROOT = Path(__file__).resolve().parents[3]
+_DEFAULT_BOOTLOG = (
+    _REPO_ROOT / 'src/kernel/package/BootLog.c'
+    if (_REPO_ROOT / 'src/kernel/package/BootLog.c').is_file()
+    else _REPO_ROOT / 'kernel/package/BootLog.c'
+)
 ROOT = Path('.')
 POLICIES = ROOT / 'build/vroot-22G100/policies'
-BOOTLOG_C = Path('../nt01-kit/src/kernel/package/BootLog.c')
+BOOTLOG_C = Path(os.environ.get('NT01_BOOTLOG_C', str(_DEFAULT_BOOTLOG)))
 OUT = ROOT / 'hw/inputs'
 
 

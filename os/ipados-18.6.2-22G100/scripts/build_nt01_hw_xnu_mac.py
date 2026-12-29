@@ -13,7 +13,9 @@ import struct
 import subprocess
 import sys
 
-ROOT = Path(os.environ.get("NT01_IPADOS18_MAC_ROOT", "/Volumes/data/nt01-ipados18"))
+_REPO_ROOT = Path(__file__).resolve().parents[3]
+_DEFAULT_KIT_SRC = (_REPO_ROOT / "src/kernel") if (_REPO_ROOT / "src/kernel").is_dir() else (_REPO_ROOT / "kernel")
+ROOT = Path(os.environ.get("NT01_IPADOS18_MAC_ROOT", str(_REPO_ROOT / ".cache/nt01-ipados18")))
 XNU_SRC = ROOT / "hw/xnu-11417-nt01"
 HW_BUILD = ROOT / "hw/build"
 XNU_OBJ = HW_BUILD / "xnu-obj"
@@ -25,19 +27,18 @@ RELINK = HW_BUILD / "relink"
 
 SRC_ROOT = ROOT / "hw/src"
 INPUTS_DIR = ROOT / "hw/inputs"
-KIT_STORAGE = Path(
-    "/Volumes/data/nt01-kit/lanes/ipados-2721-audit/mac/build-inputs/"
-    "smp8-telemetry-kimi/stage/out/qvanise/ipados-27.0.1-24A446/qvanise/"
-    "tree/build/sheng-source-storage"
-)
-QUD_DIR = Path("/Volumes/data/m2a/int-120hz-v2-kernel-build/relink/qud")
-KIT_SRC = Path("/Volumes/data/nt01-kit/src/kernel")
-KIMI_STAGE = Path("/Volumes/data/nt01-kit/lanes/ipados-2721-audit/mac/build-inputs/smp8-telemetry-kimi/stage")
-KIMI_CORE = KIMI_STAGE / "core"
+KIMI_STAGE = Path(os.environ.get("NT01_KIMI_STAGE", str(ROOT / "build-inputs/smp8-telemetry-kimi/stage")))
+KIMI_CORE = Path(os.environ.get("VELO_CORE_ROOT", str(KIMI_STAGE / "core")))
 KIMI_TREE = KIMI_STAGE / "out/qvanise/ipados-27.0.1-24A446/qvanise/tree"
+KIT_STORAGE = Path(os.environ.get("NT01_KIT_STORAGE", str(KIMI_TREE / "build/sheng-source-storage")))
+QUD_DIR = Path(os.environ.get("NT01_QUD_DIR", str(RELINK / "qud")))
+KIT_SRC = Path(os.environ.get("NT01_KIT_SRC", str(_DEFAULT_KIT_SRC)))
 ABI_DIR = ROOT / "hw/phase3b/abi"
-LLVM_OBJCOPY = "/opt/homebrew/opt/llvm/bin/llvm-objcopy"
-SDKROOT_IOS = "/Applications/Xcode.app/Contents/Developer/Platforms/iPhoneOS.platform/Developer/SDKs/iPhoneOS.sdk"
+LLVM_OBJCOPY = os.environ.get("LLVM_OBJCOPY") or shutil.which("llvm-objcopy") or "/opt/homebrew/opt/llvm/bin/llvm-objcopy"
+SDKROOT_IOS = os.environ.get(
+    "SDKROOT_IOS",
+    "/Applications/Xcode.app/Contents/Developer/Platforms/iPhoneOS.platform/Developer/SDKs/iPhoneOS.sdk",
+)
 
 
 def load_cmd_json(path: Path) -> dict:

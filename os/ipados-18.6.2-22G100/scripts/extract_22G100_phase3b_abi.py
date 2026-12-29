@@ -4,18 +4,22 @@ from __future__ import annotations
 
 import hashlib
 import json
+import os
 import pathlib
 import struct
 import sys
 
 import capstone
 
-sys.path.insert(0, "../nt01-unixnu/UniXNU/kits/XnuPrelink")
+_REPO_ROOT = pathlib.Path(__file__).resolve().parents[3]
+_DEFAULT_REF = (_REPO_ROOT / "src/kernel/scripts") if (_REPO_ROOT / "src/kernel/scripts").is_dir() else (_REPO_ROOT / "kernel/scripts")
+_PRELINK_DIR = pathlib.Path(os.environ.get("VELO_CORE_ROOT", "../nt01-unixnu/UniXNU")) / "kits/XnuPrelink"
+sys.path.insert(0, str(_PRELINK_DIR))
 from kc_image import Image  # noqa: E402
 
 ROOT = pathlib.Path(".")
 KC_PATH = ROOT / "ipsw/22G100/kernelcache.decompressed"
-REF_DIR = pathlib.Path("../nt01-kit/src/kernel/scripts")
+REF_DIR = pathlib.Path(os.environ.get("NT01_REF_SCRIPTS_DIR", str(_DEFAULT_REF)))
 OUT_DIR = ROOT / "hw/phase3b/abi"
 
 NATIVE_LINK_ADDRESS = 0xFFFFFFF007004000
