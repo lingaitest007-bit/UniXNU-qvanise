@@ -22,6 +22,32 @@ Defaults:
 EOF
 }
 
+validate_gib() {
+  local name="$1"
+  local val="$2"
+  if ! [[ "${val}" =~ ^[0-9]+$ ]] || [ "${val}" -lt 8 ]; then
+    echo "ERROR: ${name} must be an integer >= 8 (got '${val}')" >&2
+    exit 2
+  fi
+}
+
+validate_pos_int() {
+  local name="$1"
+  local val="$2"
+  if ! [[ "${val}" =~ ^[0-9]+$ ]] || [ "${val}" -lt 1 ]; then
+    echo "ERROR: ${name} must be a positive integer (got '${val}')" >&2
+    exit 2
+  fi
+}
+
+validate_slot() {
+  local val="$1"
+  if ! [[ "${val}" =~ ^[A-Za-z0-9._-]+$ ]]; then
+    echo "ERROR: dsu_slot must match ^[A-Za-z0-9._-]+$ (got '${val}')" >&2
+    exit 2
+  fi
+}
+
 adb_sh() {
   "${ADB_ARR[@]}" shell "$@"
 }
@@ -38,10 +64,9 @@ case "${ACTION}" in
     GIB="${2:-64}"
     PAYLOAD_MIB="${3:-1}"
     SLOT="${4:-veloboot}"
-    if ! [[ "${GIB}" =~ ^[0-9]+$ ]] || [ "${GIB}" -lt 8 ]; then
-      echo "ERROR: size_gib must be an integer >= 8 (got '${GIB}')" >&2
-      exit 2
-    fi
+    validate_gib "size_gib" "${GIB}"
+    validate_pos_int "payload_mib" "${PAYLOAD_MIB}"
+    validate_slot "${SLOT}"
     UD_BYTES=$((GIB * 1024 * 1024 * 1024))
     IMG_BYTES=$((PAYLOAD_MIB * 1024 * 1024))
 
@@ -75,16 +100,23 @@ case "${ACTION}" in
     UD_GIB="${2:-64}"
     SYS_GIB="${3:-64}"
     SLOT="${4:-veloboot}"
+    validate_gib "userdata_gib" "${UD_GIB}"
+    validate_gib "system_gib" "${SYS_GIB}"
+    validate_slot "${SLOT}"
     UD_BYTES=$((UD_GIB * 1024 * 1024 * 1024))
     SYS_BYTES=$((SYS_GIB * 1024 * 1024 * 1024))
     SYS_BLKS=$((SYS_GIB * 262144))
-    TMP_SPARSE="/tmp/velo_sparse_${SYS_GIB}g.img.gz"
-    python3 -c "
-import gzip, struct
-hdr = struct.pack('<IHHHHIIII', 0xed26ff3a, 1, 0, 28, 12, 4096, ${SYS_BLKS}, 1, 0)
-chk = struct.pack('<HHII', 0xCAC3, 0, ${SYS_BLKS}, 12)
-open('${TMP_SPARSE}', 'wb').write(gzip.compress(hdr + chk))
-"
+    TMP_SPARSE="$(mktemp "${TMPDIR:-/tmp}/velo_sparse.XXXXXX.img.gz")"
+    trap 'rm -f "${TMP_SPARSE:-}"' EXIT
+    python3 - "${SYS_BLKS}" "${TMP_SPARSE}" <<'PYEOF'
+import gzip, struct, sys
+sys_blks = int(sys.argv[1])
+out_path = sys.argv[2]
+hdr = struct.pack('<IHHHHIIII', 0xed26ff3a, 1, 0, 28, 12, 4096, sys_blks, 1, 0)
+chk = struct.pack('<HHII', 0xCAC3, 0, sys_blks, 12)
+with open(out_path, 'wb') as f:
+    f.write(gzip.compress(hdr + chk))
+PYEOF
     "${ADB_ARR[@]}" push "${TMP_SPARSE}" /sdcard/Download/velo_sparse_sys.img.gz
     rm -f "${TMP_SPARSE}"
     echo "[veloboot-dsu] Launching non-root VerificationActivity (slot=${SLOT}, userdata_gsi=${UD_GIB} GiB, system_gsi=${SYS_GIB} GiB)..."
