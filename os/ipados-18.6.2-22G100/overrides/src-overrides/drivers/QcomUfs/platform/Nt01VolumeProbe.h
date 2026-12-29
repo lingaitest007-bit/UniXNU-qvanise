@@ -22,7 +22,7 @@ static unsigned nt01VerifyVolumes(Read read, Hash sha256, const Nt01VolumeIdenti
   sha256(buf,4064,digest);
   if(memcmp(digest,buf+4064,32)) return 3;
   sha256(buf,4096,digest);
-  if(memcmp(digest,kManifestDigest,32) || memcmp(buf,"SHNGROOT",8) || le32(buf+8)!=2 || le32(buf+12)!=4) return 4;
+  if(memcmp(digest,kManifestDigest,32) || memcmp(buf,"VELOROOT",8) || le32(buf+8)!=2 || le32(buf+12)!=4) return 4;
   const uint64_t span=(uint64_t(actual.last)-actual.first+1)*4096;
   const uint64_t bytes=le64(buf+16);
   if(!bytes || bytes>span) return 5;

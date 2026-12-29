@@ -101,8 +101,13 @@ This verifies every SHA-256 digest against `proprietary-files.txt` and determini
 - Decoupled APPS SMMU Manager: [VeloXNU/QcomAppsSmmu](https://github.com/VeloXNU/QcomAppsSmmu)
 - Dual-Mode USB3 & 3-Log Bridge: [VeloXNU/QcomUsbLink](https://github.com/VeloXNU/QcomUsbLink)
 - Boot Progress Framebuffer UI: [VeloXNU/VeloBootUI](https://github.com/VeloXNU/VeloBootUI)
-- HIL Testbench: [VeloXNU/VeloBench](https://github.com/VeloXNU/VeloBench)
-- Multi-Agent Lane Orchestrator: [VeloXNU/VeloKit](https://github.com/VeloXNU/VeloKit)
+- Modular Peripherals Stack: [VeloXNU/QcomPeripherals](https://github.com/VeloXNU/QcomPeripherals)
+- Layered Camera Stack: [VeloXNU/QcomCamera](https://github.com/VeloXNU/QcomCamera)
+- Modular Kernel ABI &amp; OTA: [VeloXNU/VeloLoop](https://github.com/VeloXNU/VeloLoop)
+- Offline UFS Log Engine: [VeloXNU/VeloLog](https://github.com/VeloXNU/VeloLog)
+- Modular Audio &amp; CoreAudio HAL: [VeloXNU/VeloAudio](https://github.com/VeloXNU/VeloAudio)
+- Touch ID / Biometric Stack: [VeloXNU/VeloBio](https://github.com/VeloXNU/VeloBio)
+- On-Device UI Automation Daemon: [VeloXNU/VeloUI](https://github.com/VeloXNU/VeloUI)
 
 ## License
 
