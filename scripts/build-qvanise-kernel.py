@@ -59,7 +59,7 @@ def main() -> None:
     args = ap.parse_args()
 
     repo = Path(args.repo).resolve()
-    ksrc = repo / "src" / "kernel"
+    ksrc = (repo / "src" / "kernel") if (repo / "src" / "kernel").is_dir() else (repo / "kernel")
     out = Path(args.out).resolve()
     relink = out / "relink"
     relink.mkdir(parents=True, exist_ok=True)
