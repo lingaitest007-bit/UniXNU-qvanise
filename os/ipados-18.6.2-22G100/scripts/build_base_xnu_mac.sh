@@ -1,7 +1,8 @@
 #!/usr/bin/env bash
 set -euo pipefail
 
-ROOT=${NT01_IPADOS18_MAC_ROOT:-/Volumes/data/nt01-ipados18}
+SCRIPT_DIR=$(cd "$(dirname "$0")" && pwd)
+ROOT=${NT01_IPADOS18_MAC_ROOT:-"$SCRIPT_DIR/../../../.cache/nt01-ipados18"}
 cd "$ROOT"
 
 JOBS=${JOBS:-$(sysctl -n hw.ncpu)}
@@ -11,8 +12,8 @@ XNU_ARCH_STRING=${UNIXNU_XNU_ARCH:-arm64e}
 IOS_VERSION=${UNIXNU_IOS_VERSION:-18.0}
 XNU_TARGET_DEFINE=-DXNU_TARGET_OS_IOS
 
-CMAKE=${CMAKE:-/Volumes/data/nt01-kit/lanes/usb-screenshot/mac/build-inputs/tools/venv/lib/python3.12/site-packages/cmake/data/bin/cmake}
-NINJA=${NINJA:-/Volumes/data/nt01-kit/lanes/usb-screenshot/mac/build-inputs/tools/venv/bin/ninja}
+CMAKE=${CMAKE:-$(command -v cmake || true)}
+NINJA=${NINJA:-$(command -v ninja || true)}
 if [ ! -x "$CMAKE" ]; then CMAKE=$(command -v cmake); fi
 if [ ! -x "$NINJA" ]; then NINJA=$(command -v ninja); fi
 
@@ -118,7 +119,7 @@ EXTRA_CFLAGS="-Wno-reserved-identifier -Wno-pre-c11-compat -Wno-missing-designat
 
 mkdir -p "$ROOT/.cache/bin"
 EXTRA_XCRUN_ARGS=()
-CLASSIC_LD="${CLASSIC_LD:-/Volumes/data/nt01-kit/lanes/ipados-2721-audit/mac/build-inputs/tools/classic-linker/bin/arm64-apple-darwin20.0.0-ld}"
+CLASSIC_LD="${CLASSIC_LD:-$ROOT/build-inputs/tools/classic-linker/bin/arm64-apple-darwin20.0.0-ld}"
 if [ -x "$CLASSIC_LD" ]; then
   cat > "$ROOT/.cache/bin/ld-classic" <<SH
 #!/bin/sh

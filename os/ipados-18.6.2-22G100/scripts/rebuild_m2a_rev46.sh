@@ -2,8 +2,8 @@
 # Rebuild the dedicated iPadOS 18 rev46 plugin. Never boot a device here.
 set -euo pipefail
 root=$(cd "$(dirname "$0")/.." && pwd)
-host=jlw@m3-max.local
-macdir=/Volumes/data/nt01-ipados18/hw/m2a-ios18-rev46
+host="${VELO_MAC_HOST:?set VELO_MAC_HOST (e.g. user@mac-host.local)}"
+macdir="${NT01_M2A_MACDIR:-${NT01_IPADOS18_MAC_ROOT:-./.cache/nt01-ipados18}/hw/m2a-ios18-rev46}"
 out=${1:?provide a new output directory}
 mkdir "$out"
 out=$(realpath "$out")

@@ -32,6 +32,10 @@ KIMI_CORE = Path(os.environ.get("VELO_CORE_ROOT", str(KIMI_STAGE / "core")))
 KIMI_TREE = KIMI_STAGE / "out/qvanise/ipados-27.0.1-24A446/qvanise/tree"
 KIT_STORAGE = Path(os.environ.get("NT01_KIT_STORAGE", str(KIMI_TREE / "build/sheng-source-storage")))
 QUD_DIR = Path(os.environ.get("NT01_QUD_DIR", str(RELINK / "qud")))
+QUD_BASE = Path(os.environ.get("NT01_QUD_BASE", str(ROOT / "build-inputs/nt01-qud-desktop/qud")))
+QUD_LIB_A = Path(
+    os.environ.get("NT01_QUD_LIB_A", str(ROOT / "build-inputs/gpu-v6/.cache/qud-out/libQcomXnuUsbDebug.a"))
+)
 KIT_SRC = Path(os.environ.get("NT01_KIT_SRC", str(_DEFAULT_KIT_SRC)))
 ABI_DIR = ROOT / "hw/phase3b/abi"
 LLVM_OBJCOPY = os.environ.get("LLVM_OBJCOPY") or shutil.which("llvm-objcopy") or "/opt/homebrew/opt/llvm/bin/llvm-objcopy"
@@ -255,7 +259,7 @@ def run_stage1_xnu_make(clean: bool) -> None:
         "-Wno-ms-bitfield-padding -DXNU_NATIVE_PAN=1 "
         "-DXNU_SOURCE_CORECRYPTO14=1 -DXNU_BOOT_PROGRESS=0 "
         "-DXNU_QCOM_USB_DEBUG=1 "
-        "-I/Volumes/data/nt01-kit/lanes/ipados-2721-audit/mac/build-inputs/nt01-qud-desktop/qud/include"
+        f"-I{QUD_BASE / 'include'}"
     )
     vm_unix_types = "-DVM_UNSAFE_TYPES" if "FORCE_UNSAFE_TYPES" in (XNU_SRC / "bsd/conf/Makefile.template").read_text() else ""
     owner_hdr = INPUTS_DIR / "owner-data-volume.h"
@@ -431,10 +435,7 @@ def run_stage2_and_3() -> None:
     lib_armdt = archive(DRV_BUILD / "libArmDTPlatform.a", [armdt_o], env_ar)
 
     # 2. libArmCpu.a (use newer nt01-kit ArmCpu.cpp with _armcpu_spi_observe + SMP GICD SPI-IPI spinlock fix)
-    armcpu_kit_dir = Path(
-        "/Volumes/data/nt01-kit/lanes/ipados-2721-audit/mac/build-inputs/"
-        "smp8-telemetry-kimi/stage/out/qvanise/ipados-27.0.1-24A446/qvanise/tree/drivers/ArmCpu"
-    )
+    armcpu_kit_dir = KIMI_TREE / "drivers/ArmCpu"
     armcpu_c = patch_armcpu_source(
         armcpu_kit_dir / "ArmCpu.cpp",
         DRV_BUILD / "armcpu/ArmCpu.cpp",
@@ -1325,7 +1326,7 @@ public:
     ]
     lib_qul = archive(DRV_BUILD / "libQcomUsbLink.a", qul_objs, env_ar)
 
-    qud_base = Path("/Volumes/data/nt01-kit/lanes/ipados-2721-audit/mac/build-inputs/nt01-qud-desktop/qud")
+    qud_base = QUD_BASE
     qud_inc = [
         f"-I{QUD_DIR / 'kernel'}",
         f"-I{QUD_DIR}",
@@ -1362,7 +1363,7 @@ public:
         ),
     ]
     lib_qud = DRV_BUILD / "libQcomXnuUsbDebug.a"
-    shutil.copy2("/Volumes/data/nt01-kit/lanes/ipados-2721-audit/mac/build-inputs/gpu-v6/.cache/qud-out/libQcomXnuUsbDebug.a", lib_qud)
+    shutil.copy2(QUD_LIB_A, lib_qud)
     subprocess.run(["xcrun", "ar", "d", str(lib_qud), "Dwc3.o", "QcomXnuUsbDebug.o"], env=env_ar, check=False)
     subprocess.run(["xcrun", "ar", "r", str(lib_qud), *[str(o) for o in qud_objs]], env=env_ar, check=True)
     subprocess.run(["xcrun", "ranlib", str(lib_qud)], env=env_ar, check=True)

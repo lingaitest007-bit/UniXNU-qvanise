@@ -44,7 +44,8 @@ def require_link_phase(directory: Path, lto: bool, returncode: int, build_log: s
 
 def main():
     p = argparse.ArgumentParser(description=__doc__)
-    p.add_argument("--root", type=Path, default=Path("/Volumes/data/nt01-ipados18"))
+    default_root = Path(os.environ.get("NT01_IPADOS18_MAC_ROOT", str(Path(__file__).resolve().parents[3] / ".cache/nt01-ipados18")))
+    p.add_argument("--root", type=Path, default=default_root)
     p.add_argument("--lto", action="store_true")
     opts = p.parse_args()
 

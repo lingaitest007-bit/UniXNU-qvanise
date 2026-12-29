@@ -4,14 +4,15 @@ import hashlib
 import json
 import os
 from pathlib import Path
+import shutil
 import struct
 import subprocess
 import sys
 import time
 
-ADB = "/Volumes/data/tools/android-sdk/platform-tools/adb"
-SERIAL = "YOUR_DEVICE_SERIAL"
-MAC = "jlw@m3-max.local"
+ADB = os.environ.get("ADB") or shutil.which("adb") or "adb"
+SERIAL = os.environ.get("VELO_DEVICE_SERIAL", "YOUR_DEVICE_SERIAL")
+MAC = os.environ.get("VELO_MAC_HOST", "YOUR_MAC_BUILD_HOST")
 PARTITION_BYTES = 274877886464  # /dev/block/sda13
 MIB = 1024 * 1024
 BASE_OFFSET = 16 * 1024 * MIB  # 0x400000000 (16 GiB), strictly past iPadOS 27 (14.67 GiB)

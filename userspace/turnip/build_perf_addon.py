@@ -2,8 +2,9 @@
 import difflib, hashlib, json, os, re, shlex, shutil, struct, subprocess, zlib
 from pathlib import Path
 
-OUT = Path("/Volumes/data/nt01-kit/lanes/gpu-allscene-120hz/mac/turnip-build")
-BASE_DIR = Path("/Volumes/data/nt01-kit/lanes/gpu-144hz-r14/mac/turnip-build")
+_REPO_ROOT = Path(__file__).resolve().parents[2]
+OUT = Path(os.environ.get("NT01_TURNIP_OUT", str(_REPO_ROOT / ".cache/turnip-build")))
+BASE_DIR = Path(os.environ.get("NT01_TURNIP_BASE_DIR", str(_REPO_ROOT / ".cache/turnip-base")))
 ROOT = Path(os.environ.get("VELO_CORE_ROOT", "./core"))
 KIMI = Path(os.environ.get("VELO_STAGE_CORE", "./stage/core"))
 BUILD = ROOT / "build/mesa-tu-ios27"

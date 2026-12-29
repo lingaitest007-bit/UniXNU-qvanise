@@ -1,7 +1,8 @@
 #!/usr/bin/env bash
 set -euo pipefail
 
-ROOT=${NT01_IPADOS18_MAC_ROOT:-/Volumes/data/nt01-ipados18}
+SCRIPT_DIR=$(cd "$(dirname "$0")" && pwd)
+ROOT=${NT01_IPADOS18_MAC_ROOT:-"$SCRIPT_DIR/../../../.cache/nt01-ipados18"}
 cd "$ROOT"
 
 JOBS=${JOBS:-$(sysctl -n hw.ncpu)}
@@ -40,7 +41,7 @@ echo "=== [3/4] Build ArmVirtPlatform, ArmDTPlatform, ArmCpu ==="
 
 # Ensure classic-linker xcrun shim exists for Variant A (XNU_KERNEL_CHAINED_FIXUPS=0)
 mkdir -p "$ROOT/.cache/bin"
-CLASSIC_LD="${CLASSIC_LD:-/Volumes/data/nt01-kit/lanes/ipados-2721-audit/mac/build-inputs/tools/classic-linker/bin/arm64-apple-darwin20.0.0-ld}"
+CLASSIC_LD="${CLASSIC_LD:-$ROOT/build-inputs/tools/classic-linker/bin/arm64-apple-darwin20.0.0-ld}"
 if [ -x "$CLASSIC_LD" ]; then
   cat > "$ROOT/.cache/bin/ld-classic" <<SH
 #!/bin/sh
