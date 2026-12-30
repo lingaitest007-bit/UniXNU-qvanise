@@ -19,6 +19,7 @@ static void ensure_gamma_lut(void) {
 }
 
 void nt01_isp_init(Nt01IspState *st) {
+    if (!st) return;
     ensure_gamma_lut();
     st->rGain = 1.45f;
     st->gGain = 1.00f;
@@ -223,6 +224,12 @@ void nt01_isp_process_nv12(
     Nt01IspState *st, bool highQuality)
 {
     (void)highQuality;
+    if (!raw10 || !yPlane || !uvPlane || !st ||
+        srcW < 2u || srcH < 2u || dstW == 0u || dstH == 0u ||
+        srcStride < ((srcW + 3u) >> 2) * 5u ||
+        yStride < dstW || uvStride < (dstW & ~1u)) {
+        return;
+    }
     ensure_gamma_lut();
     if (!st->initialized) nt01_isp_init(st);
     update_stats(raw10, srcW, srcH, srcStride, bayer, blackLevel, st);
@@ -250,6 +257,12 @@ void nt01_isp_process_bgra(
     uint32_t dstW, uint32_t dstH,
     Nt01IspState *st)
 {
+    if (!raw10 || !bgra || !st ||
+        srcW < 2u || srcH < 2u || dstW == 0u || dstH == 0u ||
+        srcStride < ((srcW + 3u) >> 2) * 5u ||
+        bgraStride < dstW * 4u) {
+        return;
+    }
     ensure_gamma_lut();
     if (!st->initialized) nt01_isp_init(st);
     update_stats(raw10, srcW, srcH, srcStride, bayer, blackLevel, st);
@@ -282,7 +295,7 @@ bool nt01_isp_ae_update(
     uint32_t gainUnity, uint32_t gainMax,
     uint32_t *outExp, uint32_t *outGain, uint32_t *outVts)
 {
-    if (!st || (st->aeFrames % 3u) != 0u) return false;
+    if (!st || !outExp || !outGain || !outVts || gainUnity == 0u || (st->aeFrames % 3u) != 0u) return false;
     const uint32_t target = 160u; // ~16% linear 10-bit green after black subtraction
     uint32_t curG = st->avgGreen10;
     if (curG < 8u) curG = 8u;

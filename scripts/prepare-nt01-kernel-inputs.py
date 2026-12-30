@@ -21,7 +21,7 @@ def main():
     with args.archive.open("rb") as stream:
         for chunk in iter(lambda: stream.read(1024 * 1024), b""):
             digest.update(chunk)
-    if digest.hexdigest() != args.sha256:
+    if digest.hexdigest() != args.sha256.strip().lower():
         parser.error("build input archive checksum mismatch")
     dest.parent.mkdir(parents=True, exist_ok=True)
     temp = Path(tempfile.mkdtemp(prefix=".kernel-inputs-", dir=dest.parent))

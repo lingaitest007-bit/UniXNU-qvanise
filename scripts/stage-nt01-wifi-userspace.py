@@ -27,20 +27,30 @@ def modules(path: Path) -> list[bytes]:
 
 def addon_entries(path: Path) -> dict[str, tuple[int, bytes]]:
     data = path.read_bytes()
+    if len(data) < 24:
+        raise ValueError(f"{path}: truncated addon header")
     magic, count, _, size = struct.unpack_from("<8sIIQ", data)
     if magic != b"NGPUADD2" or size != len(data):
         raise ValueError(f"{path}: invalid addon header")
     offset, entries = 24, {}
     for _ in range(count):
+        if offset + 24 > len(data):
+            raise ValueError(f"{path}: truncated addon entry header")
         length, mode, sz, packed = struct.unpack_from("<IIQQ", data, offset)
         name_offset = offset + 24
+        padded_name = (length + 7) & ~7
+        if length < 1 or name_offset + padded_name > len(data):
+            raise ValueError(f"{path}: invalid entry name length {length}")
         name = data[name_offset:name_offset + length - 1].decode()
-        body_offset = name_offset + ((length + 7) & ~7)
+        body_offset = name_offset + padded_name
+        padded_body = (packed + 7) & ~7
+        if body_offset + padded_body > len(data):
+            raise ValueError(f"{path}: truncated entry payload for {name}")
         body = zlib.decompress(data[body_offset:body_offset + packed])
         if name in entries or len(body) != sz:
             raise ValueError(f"{path}: invalid entry {name}")
         entries[name] = (mode, hashlib.sha256(body).digest())
-        offset = body_offset + ((packed + 7) & ~7)
+        offset = body_offset + padded_body
     if offset != len(data):
         raise ValueError(f"{path}: invalid addon length")
     return entries

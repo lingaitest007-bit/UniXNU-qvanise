@@ -14,15 +14,25 @@ def inspect(tree: bytes) -> dict[str, tuple[int, int, int, dict[str, bytes]]]:
     nodes: dict[str, tuple[int, int, int, dict[str, bytes]]] = {}
 
     def walk(start: int, parent: str) -> int:
+        if start + 8 > len(tree):
+            raise ValueError("truncated Apple device tree node header")
         prop_count, child_count = struct.unpack_from("<II", tree, start)
         offset = start + 8
         properties: dict[str, bytes] = {}
         for _ in range(prop_count):
-            name, size = struct.unpack_from("<32sI", tree, offset)
+            if offset + 36 > len(tree):
+                raise ValueError("truncated Apple device tree property header")
+            raw_name, raw_size = struct.unpack_from("<32sI", tree, offset)
+            size = raw_size & 0x7FFFFFFF
             offset += 36
-            properties[name.rstrip(b"\0").decode()] = tree[offset:offset + size]
-            offset += (size + 3) & ~3
-        name = properties["name"].rstrip(b"\0").decode()
+            padded = (size + 3) & ~3
+            if offset + padded > len(tree):
+                raise ValueError("truncated Apple device tree property payload")
+            properties[raw_name.split(b"\0", 1)[0].decode()] = tree[offset:offset + size]
+            offset += padded
+        if "name" not in properties:
+            raise ValueError(f"Apple device tree node under {parent or '/'} missing name property")
+        name = properties["name"].split(b"\0", 1)[0].decode()
         path = f"{parent}/{name}"
         props_end = offset
         for _ in range(child_count):

@@ -12,7 +12,7 @@ def snapshot(text):
     chunks = {}
     ends = set()
     for line in text.splitlines():
-        if match := re.search(r"NT01_REG_ENTRY (\d+) (\d+) (/\S+)$", line):
+        if match := re.search(r"NT01_REG_ENTRY (\d+) (\d+) (/\S+)\s*$", line):
             inode, size, name = match.groups()
             if not name.startswith("/mnt/vendor/persist/sensors/") or any(p in ("", ".", "..") for p in name.split("/")[1:]):
                 raise ValueError(f"Unexpected path {name}")
@@ -20,20 +20,34 @@ def snapshot(text):
             item = (name, int(size))
             if entries.setdefault(key, item) != item:
                 raise ValueError(f"Conflicting entry {key}")
-        elif match := re.search(r"NT01_REG_BYTES (\d+) (\d+) ([0-9a-f]+)$", line):
+        elif match := re.search(r"NT01_REG_BYTES (\d+) (\d+) ([0-9a-fA-F]+)\s*$", line):
             inode, offset, hexdata = match.groups()
             key = (int(inode), int(offset))
             data = bytes.fromhex(hexdata)
             if chunks.setdefault(key, data) != data:
                 raise ValueError(f"Conflicting bytes {key}")
-        elif match := re.search(r"NT01_REG_END (\d+)$", line):
+        elif match := re.search(r"NT01_REG_END (\d+)\s*$", line):
             ends.add(int(match[1]))
     if ends != {len(entries)} or not entries or len(entries) > 1024:
         raise ValueError("Incomplete registry capture")
     files = {}
     for inode, (name, size) in entries.items():
-        data = b"".join(chunks.pop((inode, off)) for off in range(0, size, 96))
-        if len(data) != size or size > 65536 or name in files:
+        if size > 65536 or name in files:
+            raise ValueError(f"Inconsistent registry file {name}")
+        parts = []
+        for off in range(0, size, 96):
+            key = (inode, off)
+            if key not in chunks:
+                raise ValueError(f"Missing registry chunk inode={inode} offset={off} for {name}")
+            chunk = chunks.pop(key)
+            expected_len = min(96, size - off)
+            if len(chunk) != expected_len:
+                raise ValueError(
+                    f"Unexpected chunk length {len(chunk)} != {expected_len} for {name} at offset={off}"
+                )
+            parts.append(chunk)
+        data = b"".join(parts)
+        if len(data) != size:
             raise ValueError(f"Inconsistent registry file {name}")
         files[name] = data
     if chunks:

@@ -4,6 +4,12 @@ set -euo pipefail
 root=$(cd "$(dirname "$0")/.." && pwd)
 host="${VELO_MAC_HOST:?set VELO_MAC_HOST (e.g. user@mac-host.local)}"
 macdir="${NT01_M2A_MACDIR:-${NT01_IPADOS18_MAC_ROOT:-./.cache/nt01-ipados18}/hw/m2a-ios18-rev46}"
+ninja="${NINJA:-/Applications/CLion.app/Contents/bin/ninja/mac/aarch64/ninja}"
+patch_file="$root/patches/m2a-27042b6-shell-linear.patch"
+if [ ! -f "$patch_file" ]; then
+  echo "ERROR: Required Metal2Adreno rev46 patch not found: $patch_file" >&2
+  exit 1
+fi
 out=${1:?provide a new output directory}
 mkdir "$out"
 out=$(realpath "$out")
@@ -12,14 +18,14 @@ mkdir -p src/plugin src/hw/a7xx
 for name in plugin/M2ACommandQueue.m plugin/M2APlugin.h plugin/M2AResources.m hw/a7xx/a7xx_pipeline.c hw/a7xx/a7xx_pipeline.h; do
   git -C "$root/../metal2adreno" show "27042b68ee6357b8a61d763306ebd05c7eeafcd4:src/$name" > "src/$name"
 done
-git apply --whitespace=error "$root/patches/m2a-27042b6-shell-linear.patch"
+git apply --whitespace=error "$patch_file"
 for name in plugin/M2ACommandQueue.m plugin/M2APlugin.h plugin/M2AResources.m hw/a7xx/a7xx_pipeline.c hw/a7xx/a7xx_pipeline.h; do
   ssh -o BatchMode=yes "$host" "cat $macdir/src/$name" | cmp - "src/$name" || {
     echo "Mac source differs. Review local changes before rebuilding." >&2
     exit 1
   }
 done
-ssh -o BatchMode=yes "$host" "cd $macdir/build-ios18-abi && /Applications/CLion.app/Contents/bin/ninja/mac/aarch64/ninja Metal2Adreno && codesign -f -s - --timestamp=none src/plugin/Metal2Adreno.bundle && codesign --verify --strict src/plugin/Metal2Adreno.bundle"
+ssh -o BatchMode=yes "$host" "cd $macdir/build-ios18-abi && '$ninja' Metal2Adreno && codesign -f -s - --timestamp=none src/plugin/Metal2Adreno.bundle && codesign --verify --strict src/plugin/Metal2Adreno.bundle"
 scp -qr "$host:$macdir/build-ios18-abi/src/plugin/Metal2Adreno.bundle" .
 python3 - "$root" <<'PY'
 import sys,pathlib

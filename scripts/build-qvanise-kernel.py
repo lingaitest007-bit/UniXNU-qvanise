@@ -21,9 +21,11 @@ def rewrite_compile_cmd(template: list[str], src: Path, obj: Path, extra: list[s
         if tok.endswith((".cpp", ".c")) and not tok.startswith("-"):
             src_placeholder = tok
             break
+    if src_placeholder is None:
+        raise ValueError("compile command template is missing a .c/.cpp source placeholder")
     while i < len(template):
         v = template[i]
-        if src_placeholder and v == src_placeholder:
+        if v == src_placeholder:
             out.append(str(src))
         elif v == "-o":
             out += ["-o", str(obj)]
@@ -87,7 +89,11 @@ def main() -> None:
         return s
 
     cwd = xobj / "iokit/DEVELOPMENT"
-    sdk = "/Applications/Xcode.app/Contents/Developer/Platforms/iPhoneOS.platform/Developer/SDKs/iPhoneOS27.0.sdk"
+    sdk = os.environ.get(
+        "SDKROOT_IOS",
+        "/Applications/Xcode.app/Contents/Developer/Platforms/iPhoneOS.platform/Developer/SDKs/iPhoneOS27.0.sdk",
+    )
+    llvm_objcopy = os.environ.get("LLVM_OBJCOPY", "/opt/homebrew/opt/llvm/bin/llvm-objcopy")
     env_c = dict(os.environ, SDKROOT=sdk)
     env_ar = dict(os.environ, ZERO_AR_DATE="1")
 
@@ -206,7 +212,7 @@ def main() -> None:
         # The probe registers these classes explicitly once IOKit is ready.
         late = obj.with_suffix(".late.o")
         subprocess.run(
-            ["/opt/homebrew/opt/llvm/bin/llvm-objcopy", "--remove-section=__DATA,__mod_init_func",
+            [llvm_objcopy, "--remove-section=__DATA,__mod_init_func",
              f"--globalize-symbol=__GLOBAL__sub_I_{initializer}", str(obj), str(late)],
             check=True,
         )
@@ -381,7 +387,7 @@ def main() -> None:
         net_cmd = [str(ksrc / "package/WifiNet.cpp") if x == "__WIFI_SRC__" else
                    str(net_raw) if x == "__WIFI_OBJ__" else remap_tok(x) for x in wifi_base_cmd]
         subprocess.run(net_cmd, cwd=wifi_cwd, env=env_c, check=True)
-        subprocess.run(["/opt/homebrew/opt/llvm/bin/llvm-objcopy", "--remove-section=__DATA,__mod_init_func",
+        subprocess.run([llvm_objcopy, "--remove-section=__DATA,__mod_init_func",
                         "--globalize-symbol=__GLOBAL__sub_I_WifiNet.cpp", str(net_raw), str(net_mod)], check=True)
         subprocess.run(["xcrun", "ld", "-r", "-arch", "arm64e",
                         "-rename_section", "__TEXT", "__cstring", "__DATA_CONST", "__wifi_str",
@@ -470,7 +476,7 @@ def main() -> None:
         redef = reg_stage / "redefine.map"
         redef.write_text("".join(f"{s} _nwk_{s[1:]}\n" for s in raw_syms if s and s not in libc_keep and not s.startswith("_nwk_")))
         subprocess.run(
-            ["/opt/homebrew/opt/llvm/bin/llvm-objcopy", f"--redefine-syms={redef}", str(reg_raw), str(reg_obj)],
+            [llvm_objcopy, f"--redefine-syms={redef}", str(reg_raw), str(reg_obj)],
             check=True,
         )
         prebuilt_syms = set(
@@ -607,7 +613,7 @@ def main() -> None:
     ufs_iokit_late = deferred_driver(ufs_iokit_obj, "QcomUfsIOKit.cpp")
     ufs_late = relink / "NativeUfs.late.o"
     subprocess.run(
-        ["/opt/homebrew/opt/llvm/bin/llvm-objcopy",
+        [llvm_objcopy,
          "--redefine-sym=__GLOBAL__sub_I_QcomUfsIOKit.cpp=__GLOBAL__sub_I_NativeUfs.cpp",
          str(ufs_iokit_late), str(ufs_late)],
         check=True,

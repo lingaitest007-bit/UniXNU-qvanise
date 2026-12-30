@@ -25,8 +25,8 @@ EOF
 validate_gib() {
   local name="$1"
   local val="$2"
-  if ! [[ "${val}" =~ ^[0-9]+$ ]] || [ "${val}" -lt 8 ]; then
-    echo "ERROR: ${name} must be an integer >= 8 (got '${val}')" >&2
+  if ! [[ "${val}" =~ ^[1-9][0-9]*$ ]] || (( val < 8 )); then
+    echo "ERROR: ${name} must be a base-10 integer >= 8 without leading zeros (got '${val}')" >&2
     exit 2
   fi
 }
@@ -34,18 +34,39 @@ validate_gib() {
 validate_pos_int() {
   local name="$1"
   local val="$2"
-  if ! [[ "${val}" =~ ^[0-9]+$ ]] || [ "${val}" -lt 1 ]; then
-    echo "ERROR: ${name} must be a positive integer (got '${val}')" >&2
+  if ! [[ "${val}" =~ ^[1-9][0-9]*$ ]]; then
+    echo "ERROR: ${name} must be a positive base-10 integer without leading zeros (got '${val}')" >&2
     exit 2
   fi
 }
 
 validate_slot() {
   local val="$1"
-  if ! [[ "${val}" =~ ^[A-Za-z0-9._-]+$ ]]; then
-    echo "ERROR: dsu_slot must match ^[A-Za-z0-9._-]+$ (got '${val}')" >&2
+  if ! [[ "${val}" =~ ^[A-Za-z0-9._-]+$ ]] || [[ "${val}" == "." || "${val}" == ".." ]]; then
+    echo "ERROR: dsu_slot must match ^[A-Za-z0-9._-]+$ and not be '.' or '..' (got '${val}')" >&2
     exit 2
   fi
+}
+
+trim_ws() {
+  local s="$1"
+  s="${s//$'\r'/ }"
+  s="${s//$'\n'/ }"
+  s="${s//$'\t'/ }"
+  while [[ "${s}" == *"  "* ]]; do
+    s="${s//  / }"
+  done
+  s="${s# }"
+  s="${s% }"
+  printf '%s' "${s}"
+}
+
+is_dsu_installed() {
+  local lc="${1,,}"
+  if [[ "${lc}" =~ not[[:space:]]+installed ]] || [[ "${lc}" == *uninstalled* ]]; then
+    return 1
+  fi
+  [[ "${lc}" =~ (^|[[:space:]])installed([[:space:]]|$) ]]
 }
 
 adb_sh() {
@@ -84,8 +105,8 @@ case "${ACTION}" in
 
     echo "[veloboot-dsu] Waiting for gsi_tool installed state..."
     for _ in $(seq 1 60); do
-      st="$(adb_sh "gsi_tool status" | tr '\r' ' ' | xargs)"
-      if [[ "${st}" == *installed* ]]; then
+      st="$(trim_ws "$(adb_sh "gsi_tool status" || true)")"
+      if is_dsu_installed "${st}"; then
         echo "[veloboot-dsu] Ready: ${st}"
         adb_sh "rm -f /sdcard/Download/velo_stub.gz; df -h /data"
         exit 0
@@ -129,9 +150,9 @@ PYEOF
       --ez KEY_ENABLE_WHEN_COMPLETED false"
     echo "[veloboot-dsu] Waiting for gsi_tool installed state..."
     for _ in $(seq 1 180); do
-      st="$(adb_sh "gsi_tool status" | tr '\r' ' ' | xargs)"
-      if [[ "${st}" == *installed* ]]; then
-        echo "[veloboot-dsu] Dual 64G partitions ready: ${st}"
+      st="$(trim_ws "$(adb_sh "gsi_tool status" || true)")"
+      if is_dsu_installed "${st}"; then
+        echo "[veloboot-dsu] Dual DSU partitions ready (userdata_gsi=${UD_GIB} GiB, system_gsi=${SYS_GIB} GiB): ${st}"
         adb_sh "rm -f /sdcard/Download/velo_sparse_sys.img.gz; df -h /data"
         exit 0
       fi

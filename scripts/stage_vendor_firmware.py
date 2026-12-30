@@ -16,6 +16,15 @@ import sys
 from pathlib import Path
 
 
+def _validate_rel_target(rel: str) -> str:
+    if not rel or rel.startswith("/") or "\\" in rel:
+        raise ValueError(f"Invalid manifest path (must be relative POSIX path): {rel!r}")
+    parts = Path(rel).parts
+    if not parts or any(p in ("", ".", "..") for p in parts):
+        raise ValueError(f"Path traversal rejected in manifest entry: {rel!r}")
+    return rel
+
+
 def parse_manifest(manifest_path: Path) -> dict[str, tuple[str, int]]:
     entries: dict[str, tuple[str, int]] = {}
     for raw in manifest_path.read_text(encoding="utf-8").splitlines():
@@ -25,7 +34,7 @@ def parse_manifest(manifest_path: Path) -> dict[str, tuple[str, int]]:
         parts = line.split("|")
         if len(parts) < 3:
             continue
-        rel, sha, size_s = parts[0].strip(), parts[1].strip().lower(), parts[2].strip()
+        rel, sha, size_s = _validate_rel_target(parts[0].strip()), parts[1].strip().lower(), parts[2].strip()
         entries[rel] = (sha, int(size_s))
     return entries
 
@@ -39,8 +48,9 @@ def lz4_raw_compress(src: bytes) -> bytes:
     hash_table: dict[bytes, int] = {}
     anchor = 0
     i = 0
-    # Leave last 5 bytes as literals per LZ4 block format safety rules
-    limit = max(0, n - 5)
+    # Enforce LZ4 block format MFLIMIT=12 and LASTLITERALS=5 so every compressed block
+    # ends with at least 5 trailing literals for XNU lz4raw_decode_buffer compatibility.
+    limit = max(0, n - 12)
 
     def emit_len(val: int) -> None:
         while val >= 255:
@@ -89,6 +99,8 @@ def lz4_raw_compress(src: bytes) -> bytes:
 
 def lz4_raw_decompress(src: bytes, expected_size: int) -> bytes:
     """Pure-Python LZ4 raw block decompressor matching XNU lz4raw_decode_buffer."""
+    if expected_size < 0:
+        raise ValueError(f"Invalid expected_size: {expected_size}")
     out = bytearray()
     i = 0
     n = len(src)
@@ -98,15 +110,23 @@ def lz4_raw_decompress(src: bytes, expected_size: int) -> bytes:
         lit_len = token >> 4
         if lit_len == 15:
             while True:
+                if i >= n:
+                    raise ValueError("Truncated LZ4 literal length extension")
                 b = src[i]
                 i += 1
                 lit_len += b
                 if b != 255:
                     break
+        if i + lit_len > n:
+            raise ValueError(f"Truncated LZ4 literal payload: need {lit_len} bytes, have {n - i}")
+        if len(out) + lit_len > expected_size:
+            raise ValueError(f"Decompressed output exceeds expected_size {expected_size}")
         out.extend(src[i:i + lit_len])
         i += lit_len
-        if i >= n:
+        if i == n:
             break
+        if i + 2 > n:
+            raise ValueError("Truncated LZ4 match offset")
         offset = src[i] | (src[i + 1] << 8)
         i += 2
         if offset == 0 or offset > len(out):
@@ -114,11 +134,15 @@ def lz4_raw_decompress(src: bytes, expected_size: int) -> bytes:
         match_len = (token & 0x0F) + 4
         if (token & 0x0F) == 15:
             while True:
+                if i >= n:
+                    raise ValueError("Truncated LZ4 match length extension")
                 b = src[i]
                 i += 1
                 match_len += b
                 if b != 255:
                     break
+        if len(out) + match_len > expected_size:
+            raise ValueError(f"Decompressed match exceeds expected_size {expected_size}")
         for _ in range(match_len):
             out.append(out[-offset])
     if len(out) != expected_size:
@@ -165,14 +189,63 @@ def generate_zap_header(meta: bytes, seg1: bytes) -> str:
     )
 
 
-def _find_input_file(firmware_dir: Path, rel_target: str) -> Path | None:
-    name = Path(rel_target).name
-    candidates = [firmware_dir / rel_target, firmware_dir / name]
-    for c in candidates:
-        if c.is_file():
-            return c
-    matches = list(firmware_dir.rglob(name))
-    return matches[0] if matches else None
+def _common_suffix_len(a: tuple[str, ...], b: tuple[str, ...]) -> int:
+    k = 0
+    for pa, pb in zip(reversed(a), reversed(b)):
+        if pa != pb:
+            break
+        k += 1
+    return k
+
+
+def _find_input_file(
+    firmware_dir: Path,
+    rel_target: str,
+    *,
+    ambiguous_names: set[str] | None = None,
+) -> Path | None:
+    rel_target = _validate_rel_target(rel_target)
+    rel_parts = Path(rel_target).parts
+    name = rel_parts[-1]
+
+    # 1. Exact relative path match
+    exact = firmware_dir / rel_target
+    if exact.is_file():
+        return exact
+
+    # 2. Relative subpath tail matching (from longest suffix down to 2 components)
+    for start in range(1, max(1, len(rel_parts) - 1)):
+        sub = firmware_dir / Path(*rel_parts[start:])
+        if sub.is_file():
+            return sub
+
+    matches = sorted(p for p in firmware_dir.rglob(name) if p.is_file())
+    if matches:
+        scored = [(_common_suffix_len(p.relative_to(firmware_dir).parts, rel_parts), p) for p in matches]
+        best_k = max(k for k, _ in scored)
+        best = [p for k, p in scored if k == best_k]
+        # Require deeper suffix match when a basename is known to repeat across subdirs
+        # (e.g. policies/<os>/<vol>/manifest.header.bin and trusted-key.bin).
+        is_multi_policy = (
+            (ambiguous_names is not None and name in ambiguous_names)
+            or (len(rel_parts) >= 3 and name in ("manifest.header.bin", "trusted-key.bin"))
+        )
+        if best_k >= 2:
+            if is_multi_policy and len(rel_parts) >= 3 and best_k < 3:
+                return None
+            if len(best) == 1:
+                return best[0]
+            return None
+        if is_multi_policy:
+            return None
+
+    # 3. Direct flat file at firmware_dir/<name> (allowed only for non-multi-subdir names)
+    flat = firmware_dir / name
+    if flat.is_file():
+        return flat
+    if len(matches) == 1:
+        return matches[0]
+    return None
 
 
 def _verify_and_read(path: Path, expected_sha: str, expected_size: int) -> bytes:
@@ -185,8 +258,22 @@ def _verify_and_read(path: Path, expected_sha: str, expected_size: int) -> bytes
     return data
 
 
+def _safe_dest_path(repo_root: Path, rel: str) -> Path:
+    rel = _validate_rel_target(rel)
+    root_res = repo_root.resolve()
+    dst = (root_res / rel).resolve()
+    if root_res not in dst.parents:
+        raise ValueError(f"Manifest output escapes repository root: {rel!r}")
+    return dst
+
+
 def stage_all(repo_root: Path, firmware_dir: Path, *, require_all: bool = False) -> None:
     manifest = parse_manifest(repo_root / "proprietary-files.txt")
+    name_counts: dict[str, int] = {}
+    for rel in manifest:
+        b = Path(rel).name
+        name_counts[b] = name_counts.get(b, 0) + 1
+    ambiguous_names = {b for b, cnt in name_counts.items() if cnt > 1}
 
     adreno_keys = {
         "gmu": ".cache/firmware/adreno/a750_gmu.bin",
@@ -199,7 +286,7 @@ def stage_all(repo_root: Path, firmware_dir: Path, *, require_all: bool = False)
     adreno_data: dict[str, bytes] = {}
     for k, rel in adreno_keys.items():
         exp_sha, exp_sz = manifest[rel]
-        src = _find_input_file(firmware_dir, rel)
+        src = _find_input_file(firmware_dir, rel, ambiguous_names=ambiguous_names)
         if src is None:
             raise FileNotFoundError(f"Missing required Adreno firmware file {Path(rel).name} under {firmware_dir}")
         adreno_data[k] = _verify_and_read(src, exp_sha, exp_sz)
@@ -217,13 +304,13 @@ def stage_all(repo_root: Path, firmware_dir: Path, *, require_all: bool = False)
     for rel, (exp_sha, exp_sz) in manifest.items():
         if rel in adreno_keys.values():
             continue
-        src = _find_input_file(firmware_dir, rel)
+        dst = _safe_dest_path(repo_root, rel)
+        src = _find_input_file(firmware_dir, rel, ambiguous_names=ambiguous_names)
         if src is None:
             if require_all:
                 raise FileNotFoundError(f"Missing firmware file {rel} under {firmware_dir}")
             continue
         _verify_and_read(src, exp_sha, exp_sz)
-        dst = repo_root / rel
         dst.parent.mkdir(parents=True, exist_ok=True)
         shutil.copy2(src, dst)
         staged += 1
